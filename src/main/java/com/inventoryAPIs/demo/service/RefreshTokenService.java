@@ -5,6 +5,7 @@ import com.inventoryAPIs.demo.entity.User;
 import com.inventoryAPIs.demo.exception.InvalidRefreshTokenException;
 import com.inventoryAPIs.demo.repository.RefreshTokenRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +25,7 @@ import java.util.HexFormat;
 @Service
 @RequiredArgsConstructor
 @Transactional
+@Slf4j
 public class RefreshTokenService {
 
     private final RefreshTokenRepository refreshTokenRepository;
@@ -56,6 +58,7 @@ public class RefreshTokenService {
                 .orElseThrow(() -> new InvalidRefreshTokenException("Invalid refresh token"));
 
         if (refreshToken.isRevoked()) {
+            log.warn("Refresh token reuse detected for user {}, revoking all their tokens", refreshToken.getUser().getId());
             refreshTokenRepository.revokeAllByUser(refreshToken.getUser());
             throw new InvalidRefreshTokenException("Invalid refresh token");
         }

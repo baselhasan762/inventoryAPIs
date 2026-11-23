@@ -30,7 +30,7 @@ class CorsTest extends IntegrationTest {
     }
 
     private MockHttpServletRequestBuilder preflightFrom(String origin) {
-        return options("/api/products")
+        return options("/api/v1/products")
                 .header("Origin", origin)
                 .header("Access-Control-Request-Method", "GET")
                 .header("Access-Control-Request-Headers", "authorization");

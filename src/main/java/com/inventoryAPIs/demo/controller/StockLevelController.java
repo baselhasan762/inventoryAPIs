@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/stock-levels")
+@RequestMapping("/api/v1/stock-levels")
 @RequiredArgsConstructor
 @Tag(name = "Stock levels", description = "Current quantity of each product at each location")
 public class StockLevelController {

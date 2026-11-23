@@ -16,6 +16,9 @@ and access is secured with JWT access tokens and rotating refresh tokens.
 - **Role-based access**: `ADMIN` and `STAFF`, plus ownership rules (staff can edit products they created)
 - **Consistent errors**: every error is an RFC 9457 `ProblemDetail` with a readable message
 - **Interactive docs** with Swagger UI
+- **Versioned API**: every endpoint is under `/api/v1`, so breaking changes can go to a `v2` alongside it
+- **Production setup**: dev/prod profiles, JSON logs in prod with a request ID on every line
+  (also returned as the `X-Request-Id` header), CORS for configured frontend origins, health checks
 
 ## Tech stack
 
@@ -83,8 +86,8 @@ The API starts on **http://localhost:8081**.
 
 Open **http://localhost:8081/swagger-ui.html** to browse and try every endpoint.
 
-1. Sign up with `POST /api/users`, or use the admin account from your configuration
-2. Call `POST /api/auth/login` and copy the `accessToken` from the response
+1. Sign up with `POST /api/v1/users`, or use the admin account from your configuration
+2. Call `POST /api/v1/auth/login` and copy the `accessToken` from the response
 3. Click **Authorize**, paste the token, and every request will send it
 
 The raw OpenAPI document is at `/v3/api-docs`.
@@ -93,9 +96,9 @@ The raw OpenAPI document is at `/v3/api-docs`.
 
 | Endpoint | What it does |
 |---|---|
-| `POST /api/auth/login` | Returns an access token (15 min) and a refresh token (7 days) |
-| `POST /api/auth/refresh` | Exchanges a refresh token for a new pair; the old refresh token stops working |
-| `POST /api/auth/logout` | Revokes the refresh token |
+| `POST /api/v1/auth/login` | Returns an access token (15 min) and a refresh token (7 days) |
+| `POST /api/v1/auth/refresh` | Exchanges a refresh token for a new pair; the old refresh token stops working |
+| `POST /api/v1/auth/logout` | Revokes the refresh token |
 
 Send the access token as `Authorization: Bearer <token>`.
 
@@ -173,7 +176,6 @@ src/main/java/com/inventoryAPIs/demo
 
 ## Roadmap
 
-- Structured logging, CORS, API versioning (`/api/v1`)
 - Load testing with k6, then caching and multiple instances behind nginx
 - Rate limiting with Bucket4j and Redis
 - Orders with expiring stock reservations, and Stripe payments (test mode)

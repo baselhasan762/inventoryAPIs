@@ -41,7 +41,7 @@ public class StockMovementService {
     /** Records the movement and applies it to the stock level in one transaction, so the two never disagree. */
     public StockMovementResponseDTO create(StockMovementRequestDTO request) {
         if(request.getType() == MovementType.TRANSFER_IN || request.getType() == MovementType.TRANSFER_OUT){
-            throw new BusinessRuleException("Use POST /api/stock-movements/transfers for transfers");
+            throw new BusinessRuleException("Use POST /api/v1/stock-movements/transfers for transfers");
         }
         Product product = findProduct(request.getProductId());
         Location location = findLocation(request.getLocationId());

@@ -37,7 +37,7 @@ public class UserAccessTest extends IntegrationTest {
 
     @Test
     void requestWithoutTokenIsRejected() throws Exception {
-        mockMvc.perform(get("/api/users"))
+        mockMvc.perform(get("/api/v1/users"))
                 .andExpect(status().isUnauthorized());
 
     }
@@ -46,7 +46,7 @@ public class UserAccessTest extends IntegrationTest {
     void staffCannotListUsers() throws Exception {
         String token = accessToken(signUpStaff(), STAFF_PASSWORD);
 
-        mockMvc.perform(get("/api/users").header(HttpHeaders.AUTHORIZATION, bearer(token)))
+        mockMvc.perform(get("/api/v1/users").header(HttpHeaders.AUTHORIZATION, bearer(token)))
                 .andExpect(status().isForbidden());
     }
 
@@ -55,13 +55,13 @@ public class UserAccessTest extends IntegrationTest {
     void adminCanListUsers() throws Exception {
         String token = accessToken(adminEmail, adminPassword);
 
-        mockMvc.perform(get("/api/users").header(HttpHeaders.AUTHORIZATION, bearer(token)))
+        mockMvc.perform(get("/api/v1/users").header(HttpHeaders.AUTHORIZATION, bearer(token)))
                 .andExpect(status().isOk());
     }
 
     @Test
     void signUpCannotChooseAdminRole() throws Exception {
-        mockMvc.perform(post("/api/users")
+        mockMvc.perform(post("/api/v1/users")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"email": "%s", "password": "%s", "fullName": "Sneaky", "role": "ADMIN"}
@@ -74,7 +74,7 @@ public class UserAccessTest extends IntegrationTest {
         assertThat(userRepository.countByRoleAndActiveTrue(Role.ADMIN)).isEqualTo(1);
         String token = accessToken(adminEmail, adminPassword);
 
-        mockMvc.perform(delete("/api/users/{id}", currentUserId(token))
+        mockMvc.perform(delete("/api/v1/users/{id}", currentUserId(token))
                         .header(HttpHeaders.AUTHORIZATION, bearer(token)))
                 .andExpect(status().isConflict());
     }
@@ -84,7 +84,7 @@ public class UserAccessTest extends IntegrationTest {
         assertThat(userRepository.countByRoleAndActiveTrue(Role.ADMIN)).isEqualTo(1);
         String token = accessToken(adminEmail, adminPassword);
 
-        mockMvc.perform(patch("/api/users/{id}/role", currentUserId(token))
+        mockMvc.perform(patch("/api/v1/users/{id}/role", currentUserId(token))
                         .header(HttpHeaders.AUTHORIZATION, bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -95,7 +95,7 @@ public class UserAccessTest extends IntegrationTest {
 
     private String signUpStaff() throws Exception {
         String email = uniqueEmail();
-        mockMvc.perform(post("/api/users")
+        mockMvc.perform(post("/api/v1/users")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"email": "%s", "password": "%s", "fullName": "Test Staff"}
@@ -105,7 +105,7 @@ public class UserAccessTest extends IntegrationTest {
     }
 
     private String accessToken(String email, String password) throws Exception {
-        String body = mockMvc.perform(post("/api/auth/login")
+        String body = mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"email": "%s", "password": "%s"}
@@ -116,7 +116,7 @@ public class UserAccessTest extends IntegrationTest {
     }
 
     private int currentUserId(String token) throws Exception {
-        String body = mockMvc.perform(get("/api/users/me").header(HttpHeaders.AUTHORIZATION, bearer(token)))
+        String body = mockMvc.perform(get("/api/v1/users/me").header(HttpHeaders.AUTHORIZATION, bearer(token)))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         return JsonPath.read(body, "$.id");

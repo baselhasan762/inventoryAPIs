@@ -25,7 +25,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/stock-movements")
+@RequestMapping("/api/v1/stock-movements")
 @RequiredArgsConstructor
 @Tag(name = "Stock movements", description = "Stock coming in, going out and moving between locations. Every change to a stock level is recorded here")
 public class StockMovementController {

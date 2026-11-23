@@ -57,7 +57,7 @@ class AuthFlowTest extends IntegrationTest {
 
     private ResultActions login(String password) throws
             Exception{
-        return mockMvc.perform(post("/api/auth/login")
+        return mockMvc.perform(post("/api/v1/auth/login")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"email":"%s","password": "%s"}
@@ -66,7 +66,7 @@ class AuthFlowTest extends IntegrationTest {
     }
 
     private ResultActions refresh(String token) throws Exception {
-        return mockMvc.perform(post("/api/auth/refresh")
+        return mockMvc.perform(post("/api/v1/auth/refresh")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"refreshToken": "%s"}

@@ -20,6 +20,7 @@ import com.inventoryAPIs.demo.repository.StockMovementRepository;
 import com.inventoryAPIs.demo.repository.StockMovementSpecifications;
 import com.inventoryAPIs.demo.security.CurrentUserProvider;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,6 +40,7 @@ public class StockMovementService {
     private final CurrentUserProvider currentUserProvider;
 
     /** Records the movement and applies it to the stock level in one transaction, so the two never disagree. */
+    @CacheEvict(cacheNames = "lowStock", allEntries = true)
     public StockMovementResponseDTO create(StockMovementRequestDTO request) {
         if(request.getType() == MovementType.TRANSFER_IN || request.getType() == MovementType.TRANSFER_OUT){
             throw new BusinessRuleException("Use POST /api/v1/stock-movements/transfers for transfers");

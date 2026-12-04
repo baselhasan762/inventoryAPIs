@@ -14,6 +14,8 @@ import com.inventoryAPIs.demo.repository.ProductRepository;
 import com.inventoryAPIs.demo.repository.StockLevelRepository;
 import com.inventoryAPIs.demo.security.CurrentUserProvider;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -34,6 +36,7 @@ public class ProductService {
     private final CurrentUserProvider currentUserProvider;
     private final CategoryService categoryService;
 
+    @CacheEvict(cacheNames = "lowStock", allEntries = true)
     public ProductResponseDTO create(ProductRequestDTO request) {
         ensureSkuAvailable(request.getSku());
 
@@ -64,11 +67,13 @@ public class ProductService {
         return PageResponseDTO.from(products, ProductResponseDTO::from);
     }
 
+    @Cacheable("lowStock")
     @Transactional(readOnly = true)
     public List<LowStockProductDTO> findLowStock() {
         return productRepository.findLowStockProducts();
     }
 
+    @CacheEvict(cacheNames = "lowStock", allEntries = true)
     @PreAuthorize("hasRole('ADMIN') or @productSecurity.isOwner(#id, authentication)")
     public ProductResponseDTO update(Long id, ProductUpdateDTO request) {
         Product product = findProduct(id);
@@ -92,6 +97,7 @@ public class ProductService {
      * Soft delete: stock levels and movements keep a foreign key to the product, so it is deactivated instead.
      * Refused while any location still holds it, which would otherwise vanish from every stock query.
      */
+    @CacheEvict(cacheNames = "lowStock", allEntries = true)
     @PreAuthorize("hasRole('ADMIN') or @productSecurity.isOwner(#id, authentication)")
     public void delete(Long id) {
         Product product = findProduct(id);
@@ -106,6 +112,8 @@ public class ProductService {
      * Undoes a soft delete; reactivating an already active product is a no-op.
      * A category deleted in the meantime is cleared, so the product never points to an inactive category.
      */
+    @CacheEvict(cacheNames = "lowStock", allEntries = true)
+
     @PreAuthorize("hasRole('ADMIN') or @productSecurity.isOwner(#id, authentication)")
     public ProductResponseDTO reactivate(Long id) {
         Product product = productRepository.findById(id)

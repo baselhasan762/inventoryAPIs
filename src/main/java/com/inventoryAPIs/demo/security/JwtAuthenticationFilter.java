@@ -1,5 +1,6 @@
 package com.inventoryAPIs.demo.security;
 
+import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -7,14 +8,14 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.List;
 
 /**
  * Authenticates requests carrying {@code Authorization: Bearer <token>}. It never rejects a request itself:
@@ -27,7 +28,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static final String BEARER_PREFIX = "Bearer ";
 
     private final JwtService jwtService;
-    private final UserDetailsService userDetailsService;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
@@ -40,18 +40,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         String token = header.substring(BEARER_PREFIX.length());
         try {
-            String email = jwtService.extractUsername(token);
-            UserDetails user = userDetailsService.loadUserByUsername(email);
+          Claims claims = jwtService.parse(token);
+          List<?> roles = claims.get("roles",List.class);
+          List<SimpleGrantedAuthority> authorities = roles == null ? List.of()
+                  :roles.stream().map(role-> new SimpleGrantedAuthority(role.toString())).toList();
+          UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(claims.getSubject(),
+                  null,authorities);
+          SecurityContextHolder.getContext().setAuthentication(authentication);
 
-            // Loaded fresh on every request, so deactivations and role changes apply immediately.
-            if (jwtService.isTokenValid(token, user) && user.isEnabled()) {
-                UsernamePasswordAuthenticationToken authentication =
-                        new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities());
-                SecurityContextHolder.getContext().setAuthentication(authentication);
-            }
         } catch (JwtException | UsernameNotFoundException e) {
-            // Invalid, expired or forged token, or a deleted user: leave the request unauthenticated.
-        }
+            // the filter runs before the URL rules, so a 401 would also block public endpoints
+            // like /auth/refresh. Stay anonymous and let Spring Security decide.
+            }
         filterChain.doFilter(request, response);
     }
 }

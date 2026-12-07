@@ -10,7 +10,8 @@ and access is secured with JWT access tokens and rotating refresh tokens.
 - **Stock levels** per product and location, kept in sync with every movement in one transaction
 - **Stock movements**: stock in, stock out, and transfers between locations recorded as a linked
   `TRANSFER_OUT` / `TRANSFER_IN` pair
-- **Low-stock report**: products whose total quantity is at or below their reorder level
+- **Low-stock report**: products whose total quantity is at or below their reorder level,
+  cached in Redis and refreshed after every stock change
 - **Search, filtering and pagination** on every list endpoint (max 100 rows per page)
 - **JWT authentication** with 15-minute access tokens and 7-day refresh tokens
 - **Role-based access**: `ADMIN` and `STAFF`, plus ownership rules (staff can edit products they created)
@@ -22,14 +23,14 @@ and access is secured with JWT access tokens and rotating refresh tokens.
 
 ## Tech stack
 
-Java 21 · Spring Boot 4.1 · Spring Security 7 · Spring Data JPA / Hibernate 7 · MySQL ·
-Flyway · Actuator · jjwt · springdoc-openapi · Lombok · Maven · Docker · JUnit 6 · MockMvc · Testcontainers
+Java 21 · Spring Boot 4.1 · Spring Security 7 · Spring Data JPA / Hibernate 7 · MySQL · Redis ·
+Flyway · Actuator · jjwt · springdoc-openapi · Lombok · Maven · Docker · JUnit 6 · MockMvc · Testcontainers · k6
 
 ## Getting started
 
 ### Run with Docker (recommended)
 
-The only requirement is Docker. Compose starts the app and a MySQL database,
+The only requirement is Docker. Compose starts the app, a MySQL database and Redis,
 and Flyway creates the tables on first start.
 
 ```bash
@@ -49,7 +50,8 @@ metrics and health details need an admin token.
 
 ### Run locally
 
-You need Java 21 and MySQL 8 running locally (the `inventoryapi` database is created on first start).
+You need Java 21 and MySQL 8 running locally (the `inventoryapi` database is created on first start),
+and Redis on `localhost:6379`; the easiest way is `docker compose up -d redis`.
 
 Secrets are not committed. Create `config/application.properties` in the project root
 (it is gitignored, and Spring Boot loads it automatically on top of the default settings):
@@ -108,8 +110,9 @@ Send the access token as `Authorization: Bearer <token>`.
   so a leaked database can't be used to log in
 - Each one works **once**. Reusing an old refresh token is treated as theft
   and revokes every session of that user
-- The user is reloaded on every request, so a deactivated account loses access immediately,
-  even with a valid access token
+- Access tokens carry the user's roles, so requests are checked without a database lookup.
+  A deactivated account or a role change takes effect at the next refresh, within 15 minutes,
+  because refresh always reloads the user
 
 ## Roles and permissions
 
@@ -139,6 +142,10 @@ The last active admin can't be demoted or deactivated.
   all return a `ProblemDetail` with the right status (400, 401, 403, 404, 409) instead of a stack trace
 - **Versioned schema.** Flyway owns the database schema through SQL scripts in `src/main/resources/db/migration`.
   Hibernate only validates that the entities match the tables, so a mismatch stops the app at startup
+- **Measured performance.** Load tests with k6 found MySQL to be the bottleneck. The fixes that worked
+  (Redis cache for the low-stock report, roles in the JWT, fewer statements per request) took the test
+  from 64 to about 95 requests per second; the ones that didn't (a bigger connection pool) were measured
+  and left out. Details and numbers are in [`load-tests/README.md`](load-tests/README.md)
 
 ## Tests
 
@@ -146,7 +153,7 @@ The last active admin can't be demoted or deactivated.
 ./mvnw test
 ```
 
-Docker must be running: integration tests start a throwaway MySQL 8.4 container with Testcontainers,
+Docker must be running: integration tests start throwaway MySQL 8.4 and Redis containers with Testcontainers,
 so they run against the same database engine and Flyway migrations as production, never against your local data.
 
 | Test | What it proves |
@@ -156,6 +163,9 @@ so they run against the same database engine and Flyway migrations as production
 | `StockTransferTest` | A transfer moves stock between locations; an oversized one changes nothing |
 | `AuthFlowTest` | Login, refresh token rotation, and reuse detection revoking every token of the user |
 | `UserAccessTest` | 401 without a token, 403 for the wrong role, no self-assigned admin role, and the last admin can't be removed or demoted |
+| `LowStockCacheTest` | A stock movement evicts the cached low-stock report, so the next read is fresh |
+| `ActuatorAccessTest` | Health is public, metrics need a login |
+| `CorsTest` | A configured origin passes the CORS preflight, an unknown one is rejected |
 
 The concurrency and reuse-detection tests were checked by removing the code they guard
 (the `@Lock`, the `noRollbackFor`) and confirming they fail.
@@ -164,7 +174,7 @@ The concurrency and reuse-detection tests were checked by removing the code they
 
 ```
 src/main/java/com/inventoryAPIs/demo
-├── config        Security, OpenAPI and admin seeding
+├── config        Security, caching, OpenAPI and admin seeding
 ├── controller    REST endpoints
 ├── dto           Request and response bodies
 ├── entity        JPA entities
@@ -176,7 +186,7 @@ src/main/java/com/inventoryAPIs/demo
 
 ## Roadmap
 
-- Load testing with k6, then caching and multiple instances behind nginx
+- Several app instances behind nginx
 - Rate limiting with Bucket4j and Redis
 - Orders with expiring stock reservations, and Stripe payments (test mode)
 - CI with GitHub Actions and a cloud deployment

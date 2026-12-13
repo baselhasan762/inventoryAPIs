@@ -23,14 +23,14 @@ and access is secured with JWT access tokens and rotating refresh tokens.
 
 ## Tech stack
 
-Java 21 · Spring Boot 4.1 · Spring Security 7 · Spring Data JPA / Hibernate 7 · MySQL · Redis ·
+Java 21 · Spring Boot 4.1 · Spring Security 7 · Spring Data JPA / Hibernate 7 · MySQL · Redis · nginx ·
 Flyway · Actuator · jjwt · springdoc-openapi · Lombok · Maven · Docker · JUnit 6 · MockMvc · Testcontainers · k6
 
 ## Getting started
 
 ### Run with Docker (recommended)
 
-The only requirement is Docker. Compose starts the app, a MySQL database and Redis,
+The only requirement is Docker. Compose starts two app instances behind nginx, a MySQL database and Redis,
 and Flyway creates the tables on first start.
 
 ```bash
@@ -146,6 +146,9 @@ The last active admin can't be demoted or deactivated.
   (Redis cache for the low-stock report, roles in the JWT, fewer statements per request) took the test
   from 64 to about 95 requests per second; the ones that didn't (a bigger connection pool) were measured
   and left out. Details and numbers are in [`load-tests/README.md`](load-tests/README.md)
+- **Several instances behind nginx.** No instance keeps state of its own (JWTs, refresh tokens in MySQL,
+  cache in Redis), so nginx can send any request to any of them, and stopping one doesn't take the API down.
+  nginx overwrites `X-Forwarded-For` with the real connection address, so clients can't fake their IP
 
 ## Tests
 
@@ -186,7 +189,6 @@ src/main/java/com/inventoryAPIs/demo
 
 ## Roadmap
 
-- Several app instances behind nginx
 - Rate limiting with Bucket4j and Redis
 - Orders with expiring stock reservations, and Stripe payments (test mode)
 - CI with GitHub Actions and a cloud deployment

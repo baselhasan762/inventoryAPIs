@@ -97,6 +97,77 @@ Not enabled. With 50 users, Tomcat's 200 threads were never the limit; MySQL's C
 They make waiting cheaper, not queries faster, so they become useful with thousands of concurrent
 requests that wait on slow calls (for example a payment provider).
 
+## Several instances behind nginx
+
+Compose runs two app containers (`deploy.replicas: 2`) behind nginx (`nginx/nginx.conf`).
+nginx is the only service published on port 8081; the apps are reachable only inside the Docker network.
+Docker's DNS resolves `app` to every container, and nginx sends requests to them in turn (round robin).
+
+This works because no instance keeps state of its own: JWTs are checked by signature,
+refresh tokens are in MySQL and the cache is in Redis, all shared.
+
+### Throughput
+Runs alternated so that a slower or faster laptop affects every setup the same way:
+
+| Run | Setup           | req/s |
+|-----|-----------------|-------|
+| 1   | nginx, 1 app    | 61.5  |
+| 2   | direct, 1 app   | 70.5  |
+| 3   | nginx, 1 app    | 64.1  |
+| 4   | direct, 1 app   | 63.8  |
+| 5   | nginx, 2 apps   | 54.4  |
+| 6   | nginx, 2 apps   | 51.7  |
+| 7   | nginx, 1 app    | 45.8  |
+
+- **nginx costs little:** about 63 req/s through it against about 67 direct, within the noise.
+- **A second instance adds nothing:** runs 5 and 6 match run 7 next to them (the laptop had slowed down,
+  which is why run 7 is lower than runs 1 and 3). MySQL stayed at 250 to 370% CPU, and all containers
+  share the same 4 CPUs, so the second JVM only takes CPU from the database.
+- Scaling out pays off when the app is the bottleneck and each instance has its own machine.
+
+### Failover
+With one instance stopped (`docker stop`), every request still returned 200. nginx retried the request on
+the other instance (the `X-Upstream` response header showed both addresses for that request), then skipped
+the stopped one for 10 seconds. GET requests are retried; POST requests are not, since a retry could record
+a stock movement twice.
+
+### Keep-alive
+Without `keepalive` in the upstream (plus `proxy_http_version 1.1` and an empty `Connection` header),
+nginx opens and closes a new connection to the app for every request.
+
+A lesson from measuring it: early runs through nginx gave 23 to 29 req/s, which looked like keep-alive was
+missing. In fact nginx had never reloaded its config (it reads it only at startup), and the same config
+later gave 77 req/s. The slow runs were the laptop. Check that a change is live before measuring it, and
+alternate the setups instead of comparing runs from different times.
+
+### The client's IP
+nginx sets `X-Forwarded-For`, and `server.forward-headers-strategy=native` makes Tomcat use it as the
+client address. Per-IP rate limiting depends on it. Tested by logging the address the app sees
+(Tomcat access log) for a normal request and for one that sends `X-Forwarded-For: 1.2.3.4` itself:
+
+| nginx setting                           | Normal request | Fake header       |
+|-----------------------------------------|----------------|-------------------|
+| no `X-Forwarded-For`                    | nginx's IP     | 1.2.3.4 (spoofed) |
+| `$proxy_add_x_forwarded_for` (append)   | client IP      | 1.2.3.4 (spoofed) |
+| `$remote_addr` (overwrite, used)        | client IP      | client IP         |
+
+- Without the header every user looks like nginx, and a client's own header reaches the app unchanged.
+- Append keeps the client's value and adds the real address after it. Tomcat reads the list from the right
+  and skips trusted (private) addresses; locally the real address is Docker's private gateway, so the fake
+  one won. On a public server the real address would stop it, but that depends on the app's settings.
+- Overwrite sends only the address of the connection, which a client can't fake. Append is for when
+  another proxy (a cloud load balancer) sits in front of nginx.
+- Locally the client IP is Docker's gateway (172.19.0.1), not the laptop's, because Docker Desktop forwards
+  the traffic into its network.
+
+### Starting on an empty database
+Both instances start together, so `AdminSeeder` can race: both find no admin and both insert one.
+The unique email lets only one insert succeed. The other catches `DataIntegrityViolationException` and
+carries on instead of failing at startup. Tested with a separate Compose project on an empty database:
+one instance logged "Seeded initial admin account", the other "already created by another instance",
+and both became healthy. Flyway needs no such handling: it takes a database lock, and the two instances
+applied V1 and V2 one after the other.
+
 ## Diagnostic queries
 
 Reset the statement statistics before a run, then read them after it:

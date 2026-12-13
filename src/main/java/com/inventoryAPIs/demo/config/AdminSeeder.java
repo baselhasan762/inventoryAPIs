@@ -8,6 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
@@ -31,12 +32,18 @@ public class AdminSeeder implements ApplicationRunner {
         if (userRepository.existsByEmail(email)) {
             return;
         }
-        userRepository.save(User.builder()
-                .email(email)
-                .password(passwordEncoder.encode(password))
-                .fullName("System Admin")
-                .role(Role.ADMIN)
-                .build());
-        log.info("Seeded initial admin account: {}", email);
+        try {
+            userRepository.save(User.builder()
+                    .email(email)
+                    .password(passwordEncoder.encode(password))
+                    .fullName("System Admin")
+                    .role(Role.ADMIN)
+                    .build());
+            log.info("Seeded initial admin account: {}", email);
+        } catch (DataIntegrityViolationException e) {
+            // Several instances can start at once on an empty database: the unique email lets only one insert
+            // the admin, so losing that race is fine and must not stop this instance.
+            log.info("Initial admin account was already created by another instance: {}", email);
+        }
     }
 }
